@@ -18,9 +18,16 @@ const Grafico = (() => {
   };
   const MESES = ["jan", "fev", "mar", "abr", "mai", "jun",
                  "jul", "ago", "set", "out", "nov", "dez"];
-  // padrão: ano civil (gráfico jan–dez, projeção até 31/dez); o usuário pode escolher
-  // um horizonte de 1 a 12 meses inteiros após o mês do último dado e voltar ao padrão
-  const HORIZONTE_PADRAO = null;
+  // padrão: até 31/dez (gráfico jan–dez) enquanto restarem pelo menos HORIZONTE_MINIMO
+  // meses inteiros após o mês do último dado (jan a jun); de jul em diante, HORIZONTE_MINIMO
+  // meses, atravessando o ano, para a projeção não encolher no fim do ano. O usuário pode
+  // escolher jan–dez ou de 1 a 12 meses e voltar ao padrão
+  const HORIZONTE_MINIMO = 6;
+  /** Horizonte padrão para o último dado: null (até 31/dez) ou HORIZONTE_MINIMO meses. */
+  function horizontePadrao(ultimaData) {
+    const mesesAteDez = 12 - Number(ultimaData.slice(5, 7));
+    return mesesAteDez >= HORIZONTE_MINIMO ? null : HORIZONTE_MINIMO;
+  }
   const MESES_JANELA = 12;      // meses inteiros no gráfico, além do mês do último dado
 
   // ---- janela do gráfico: datas em UTC, sem depender do fuso do navegador ----
@@ -526,6 +533,7 @@ const Grafico = (() => {
     const sec = document.createElement("section");
     sec.className = "estacao";
     sec.id = doc.slug;
+    const padrao = horizontePadrao(doc.ultima_data);
     sec.innerHTML = `
       <div class="estacao-cabecalho">
         <h2>${doc.nome}</h2>
@@ -551,16 +559,16 @@ const Grafico = (() => {
         </span>
       </div>
       <div class="controles-referencia">
-        <label title="Padrão: ano civil (gráfico jan–dez, projeção até 31/dez). Ao escolher N meses, a projeção cobre N meses inteiros após o mês do último dado e o gráfico mostra 12 meses inteiros: os demais são os meses observados mais recentes.">
+        <label title="Padrão: projeção até 31/dez (gráfico jan–dez) enquanto faltarem pelo menos ${HORIZONTE_MINIMO} meses para o fim do ano; depois, ${HORIZONTE_MINIMO} meses, atravessando o ano. Ao escolher N meses, a projeção cobre N meses inteiros após o mês do último dado e o gráfico mostra 12 meses inteiros: os demais são os meses observados mais recentes.">
           Horizonte da projeção
           <select class="ctl-horizonte">
-            <option value="" selected>jan–dez (padrão)</option>
+            <option value=""${padrao === null ? " selected" : ""}>jan–dez${padrao === null ? " (padrão)" : ""}</option>
             ${Array.from({ length: 12 }, (_, i) => i + 1).map((h) =>
-              `<option value="${h}">${h} ${h === 1 ? "mês" : "meses"}</option>`).join("")}
+              `<option value="${h}"${h === padrao ? " selected" : ""}>${h} ${h === 1 ? "mês" : "meses"}${h === padrao ? " (padrão)" : ""}</option>`).join("")}
           </select>
           <span class="ctl-fim-horizonte"></span></label>
         <button type="button" class="botao-padrao" disabled
-                title="Volta o gráfico para o ano civil (jan–dez), com a projeção até 31/dez">Voltar para jan–dez</button>
+                title="Volta o horizonte da projeção ao padrão">Voltar ao padrão</button>
       </div>
       <div class="controles-referencia">
         <label title="Linha horizontal de referência desenhada no gráfico.">
@@ -597,10 +605,10 @@ const Grafico = (() => {
       botaoPadrao: sec.querySelector(".botao-padrao"),
     };
     // intervalo inicial: o menor (≥50 cm) que contém pelo menos 3 anos análogos,
-    // calculado no padrão jan–dez (ao trocar o horizonte, o intervalo é mantido)
-    const rangeAuto = Analogia.rangeInicial(doc, Analogia.MIN_ANALOGOS, 50.0, HORIZONTE_PADRAO);
+    // calculado no horizonte padrão (ao trocar o horizonte, o intervalo é mantido)
+    const rangeAuto = Analogia.rangeInicial(doc, Analogia.MIN_ANALOGOS, 50.0, padrao);
     const estado = { range: rangeAuto, modo: "cm", resultado: null, pc1: null, pc2: null,
-                     horizonte: HORIZONTE_PADRAO };
+                     horizonte: padrao };
     if (rangeAuto > 500) el.slider.max = String(Math.ceil(rangeAuto * 2));
     el.slider.value = String(rangeAuto);
     el.num.value = String(rangeAuto);
@@ -680,11 +688,11 @@ const Grafico = (() => {
     function definirHorizonte(valor) {
       estado.horizonte = valor === "" || valor === null ? null : Number(valor);
       el.horizonte.value = estado.horizonte === null ? "" : String(estado.horizonte);
-      el.botaoPadrao.disabled = estado.horizonte === null;
+      el.botaoPadrao.disabled = estado.horizonte === padrao;
       render();
     }
     el.horizonte.addEventListener("change", () => definirHorizonte(el.horizonte.value));
-    el.botaoPadrao.addEventListener("click", () => definirHorizonte(null));
+    el.botaoPadrao.addEventListener("click", () => definirHorizonte(padrao));
 
     function resultadoComPontosControle() {
       const r = estado.resultado || calcularAtual();
